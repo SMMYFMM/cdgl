@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -50,13 +51,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvFontVal: TextView
     private lateinit var tvAlphaVal: TextView
     private lateinit var tvPerm: TextView
+    private lateinit var tvHealth: TextView
     private lateinit var seekFont: SeekBar
     private lateinit var seekAlpha: SeekBar
     private lateinit var rgDecimals: RadioGroup
-    private lateinit var rgInterval: RadioGroup
+    private lateinit var etSeconds: EditText
     private lateinit var swLock: MaterialSwitch
     private lateinit var swBoot: MaterialSwitch
     private lateinit var swRoot: MaterialSwitch
+    private lateinit var swWatchdog: MaterialSwitch
+    private lateinit var swIdleThrottle: MaterialSwitch
+    private lateinit var swFallback: MaterialSwitch
+    private lateinit var swLog: MaterialSwitch
     private lateinit var paletteCharge: LinearLayout
     private lateinit var paletteDischarge: LinearLayout
     private lateinit var paletteIdle: LinearLayout
@@ -70,7 +76,12 @@ class MainActivity : AppCompatActivity() {
             val live = FloatService.running
             val snap = if (live) PowerBus.snapshot ?: reader.read() else reader.read()
             val stats = if (live) PowerBus.stats else reader.stats()
-            ui.post { if (ticking) bindLive(snap, stats) }
+            val health = PowerBus.health
+            ui.post {
+                if (!ticking) return@post
+                bindLive(snap, stats)
+                bindHealth(health)
+            }
             bg.postDelayed(this, 900)
         }
     }
@@ -112,13 +123,18 @@ class MainActivity : AppCompatActivity() {
         tvFontVal = findViewById(R.id.tvFontVal)
         tvAlphaVal = findViewById(R.id.tvAlphaVal)
         tvPerm = findViewById(R.id.tvPerm)
+        tvHealth = findViewById(R.id.tvHealth)
         seekFont = findViewById(R.id.seekFont)
         seekAlpha = findViewById(R.id.seekAlpha)
         rgDecimals = findViewById(R.id.rgDecimals)
-        rgInterval = findViewById(R.id.rgInterval)
+        etSeconds = findViewById(R.id.etSeconds)
         swLock = findViewById(R.id.swLock)
         swBoot = findViewById(R.id.swBoot)
         swRoot = findViewById(R.id.swRoot)
+        swWatchdog = findViewById(R.id.swWatchdog)
+        swIdleThrottle = findViewById(R.id.swIdleThrottle)
+        swFallback = findViewById(R.id.swFallback)
+        swLog = findViewById(R.id.swLog)
         paletteCharge = findViewById(R.id.paletteCharge)
         paletteDischarge = findViewById(R.id.paletteDischarge)
         paletteIdle = findViewById(R.id.paletteIdle)
@@ -168,17 +184,30 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        when (prefs.sampleMs) {
-            500 -> rgInterval.check(R.id.rb500)
-            2000 -> rgInterval.check(R.id.rb2000)
-            else -> rgInterval.check(R.id.rb1000)
+        // 采样间隔：直接输入秒数，0.3~10 秒。失焦或按回车时提交并校验。
+        fun secondsText(): String {
+            val s = prefs.sampleMs / 1000f
+            return if (s == s.toLong().toFloat()) s.toLong().toString()
+            else String.format(Locale.US, "%.1f", s)
         }
-        rgInterval.setOnCheckedChangeListener { _, id ->
-            prefs.sampleMs = when (id) {
-                R.id.rb500 -> 500
-                R.id.rb2000 -> 2000
-                else -> 1000
+        fun commitSeconds() {
+            val raw = etSeconds.text?.toString()?.toFloatOrNull()
+            if (raw == null || raw < 0.3f || raw > 10f) {
+                etSeconds.setText(secondsText())   // 非法/空：还原
+                Toast.makeText(this, "请输入 0.3～10 之间的秒数", Toast.LENGTH_SHORT).show()
+                return
             }
+            val ms = Math.round(raw * 1000f).coerceIn(300, 10_000)
+            prefs.sampleMs = ms
+            etSeconds.setText(secondsText())
+            etSeconds.setSelection(etSeconds.text?.length ?: 0)
+        }
+        etSeconds.setText(secondsText())
+        etSeconds.setOnFocusChangeListener { _, hasFocus -> if (!hasFocus) commitSeconds() }
+        etSeconds.setOnEditorActionListener { _, _, _ ->
+            commitSeconds()
+            etSeconds.clearFocus()
+            true
         }
 
         swLock.isChecked = prefs.locked
@@ -187,6 +216,15 @@ class MainActivity : AppCompatActivity() {
         swBoot.setOnCheckedChangeListener { _, checked -> prefs.bootStart = checked }
         swRoot.isChecked = prefs.useRoot
         swRoot.setOnCheckedChangeListener { _, checked -> prefs.useRoot = checked }
+
+        swWatchdog.isChecked = prefs.watchdog
+        swWatchdog.setOnCheckedChangeListener { _, checked -> prefs.watchdog = checked }
+        swIdleThrottle.isChecked = prefs.idleThrottle
+        swIdleThrottle.setOnCheckedChangeListener { _, checked -> prefs.idleThrottle = checked }
+        swFallback.isChecked = prefs.fallbackSource
+        swFallback.setOnCheckedChangeListener { _, checked -> prefs.fallbackSource = checked }
+        swLog.isChecked = prefs.logEnabled
+        swLog.setOnCheckedChangeListener { _, checked -> prefs.logEnabled = checked }
     }
 
     private fun refreshPalettes() {
@@ -266,6 +304,27 @@ class MainActivity : AppCompatActivity() {
             "数据源：${s.source}"
         } else {
             "数据源：读取失败，可点下方「诊断电池节点」"
+        }
+    }
+
+    /** 运行状态自查：悬浮窗是否在跑、多久没刷新、看门狗自愈过几次 */
+    private fun bindHealth(h: com.k80.chargefloat.ServiceHealth) {
+        if (!h.running) {
+            tvHealth.text = "悬浮窗：未运行"
+            return
+        }
+        val sample = if (h.lastSampleAgoMs < 0) "尚无数据"
+        else "${h.lastSampleAgoMs / 1000} 秒前"
+        val draw = if (h.lastDrawAgoMs < 0) "尚无绘制"
+        else "${h.lastDrawAgoMs / 1000} 秒前"
+        val screen = if (h.screenOn) "亮屏" else "息屏"
+        val orient = if (h.landscape) "横屏" else "竖屏"
+        val state = if (h.dragging) "拖动中" else "正常"
+        val heal = if (h.recoveries == 0) "0 次（健康）" else "${h.recoveries} 次（曾自动修复卡死）"
+        tvHealth.text = buildString {
+            append("悬浮窗：运行中 · $screen · $orient · $state\n")
+            append("最近采样：$sample · 最近绘制：$draw\n")
+            append("自动修复：$heal")
         }
     }
 

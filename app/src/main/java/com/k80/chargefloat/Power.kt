@@ -66,7 +66,6 @@ class PowerReader(private val context: Context) {
     private var sessionStartPercent = -1
     private var sessionActive = false
     private var lastSession = SessionStats()
-    private var lastCharge = SessionStats()
 
     /** 缓存：这台机器上 root 是否可用（只检测一次，且只在用户开启开关后才检测） */
     private val rootAvailable: Boolean by lazy { prefs.useRoot && probeRoot() }
@@ -110,7 +109,7 @@ class PowerReader(private val context: Context) {
                 }
             }
         }
-        if (currentA.isNaN() || (abs(currentA) < 0.0005f && pluggedIn)) {
+        if (prefs.fallbackSource && (currentA.isNaN() || (abs(currentA) < 0.0005f && pluggedIn))) {
             val ua = intProp(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
             if (ua != Int.MIN_VALUE && ua != 0 && abs(ua) < 30_000_000) {
                 currentA = ua / 1_000_000f
@@ -127,7 +126,7 @@ class PowerReader(private val context: Context) {
                 if (v.isFinite() && v in 2.0f..6.5f) volts = v
             }
         }
-        if (volts.isNaN() && extraVoltMv > 0) {
+        if (prefs.fallbackSource && volts.isNaN() && extraVoltMv > 0) {
             val v = extraVoltMv / 1000f
             if (v in 2.0f..6.5f) volts = v
         }
@@ -171,9 +170,6 @@ class PowerReader(private val context: Context) {
     /** 当前统计窗口 */
     fun stats(): SessionStats = lastSession
 
-    /** 上一次完整的充电统计（拔掉充电器后仍然可查） */
-    fun lastChargeStats(): SessionStats = lastCharge
-
     /** 输入侧功率（充电器到手机），多数机型读不到就返回 NaN */
     fun inputWatts(): Float {
         resolvePaths()
@@ -195,10 +191,6 @@ class PowerReader(private val context: Context) {
         val now = SystemClock.elapsedRealtime()
 
         if (!sessionActive || charging != sessionCharging) {
-            // 充电刚结束：把这一轮充电的完整统计留一份
-            if (sessionActive && sessionCharging && !charging) {
-                lastCharge = lastSession.copy(charging = false, endPercent = percent)
-            }
             sessionActive = true
             sessionCharging = charging
             sessionStartTs = now
@@ -393,6 +385,20 @@ class PowerReader(private val context: Context) {
     }
 }
 
+/** 悬浮窗服务的健康状态，供主界面「运行状态」诊断显示 */
+data class ServiceHealth(
+    val running: Boolean = false,
+    val screenOn: Boolean = true,
+    val landscape: Boolean = false,
+    val dragging: Boolean = false,
+    /** 距上次成功采样的毫秒数，-1 表示还没采样过 */
+    val lastSampleAgoMs: Long = -1L,
+    /** 距上次成功绘制的毫秒数，-1 表示还没绘制过 */
+    val lastDrawAgoMs: Long = -1L,
+    /** 看门狗自愈次数，正常应为 0 */
+    val recoveries: Int = 0
+)
+
 /** 服务与界面之间的数据总线（同进程，够用）。 */
 object PowerBus {
     @Volatile
@@ -403,13 +409,22 @@ object PowerBus {
     var stats: SessionStats = SessionStats()
         private set
 
+    @Volatile
+    var health: ServiceHealth = ServiceHealth()
+        private set
+
     fun publish(s: Snapshot, st: SessionStats) {
         snapshot = s
         stats = st
     }
 
+    fun publishHealth(h: ServiceHealth) {
+        health = h
+    }
+
     fun clear() {
         snapshot = null
         stats = SessionStats()
+        health = ServiceHealth()
     }
 }

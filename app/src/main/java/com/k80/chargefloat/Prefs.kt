@@ -70,10 +70,6 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("show_battery", true)
         set(value) = sp.edit().putBoolean("show_battery", value).apply()
 
-    var showSession: Boolean
-        get() = sp.getBoolean("show_session", true)
-        set(value) = sp.edit().putBoolean("show_session", value).apply()
-
     /** 锁定位置，禁止拖动 */
     var locked: Boolean
         get() = sp.getBoolean("locked", false)
@@ -141,4 +137,36 @@ class Prefs(context: Context) {
     var useRoot: Boolean
         get() = sp.getBoolean("use_root", false)
         set(value) = sp.edit().putBoolean("use_root", value).apply()
+
+    // ---------------------------------------------------------------- 备用措施
+    // 都默认开启，不改变老用户行为；可在主界面单独关闭。
+
+    /**
+     * 看门狗自愈：亮屏时若超过阈值没刷新，自动重启采样链。
+     * 这是「功率卡住」的根治保险，正常情况下不触发、不额外耗电。
+     */
+    var watchdog: Boolean
+        get() = sp.getBoolean("watchdog", true)
+        set(value) = sp.edit().putBoolean("watchdog", value).apply()
+
+    /** 息屏降频：息屏时把采样从常规间隔放宽到 20 秒省电 */
+    var idleThrottle: Boolean
+        get() = sp.getBoolean("idle_throttle", true)
+        set(value) = sp.edit().putBoolean("idle_throttle", value).apply()
+
+    /**
+     * 备用数据源回落：sysfs 节点读不到时，回落到 BatteryManager / 广播。
+     * 关闭后只认 sysfs，读不到就显示 --.- W（部分机型更"诚实"但可能没数）。
+     */
+    var fallbackSource: Boolean
+        get() = sp.getBoolean("fallback_source", true)
+        set(value) = sp.edit().putBoolean("fallback_source", value).apply()
+
+    /**
+     * 诊断日志：默认关闭。仅在排查问题时打开，且需 adb/logcat 才能看到。
+     * 关闭时所有 Log 调用直接跳过，不产生任何开销。
+     */
+    var logEnabled: Boolean
+        get() = sp.getBoolean("log_enabled", false)
+        set(value) = sp.edit().putBoolean("log_enabled", value).apply()
 }

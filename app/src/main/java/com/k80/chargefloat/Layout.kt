@@ -71,9 +71,6 @@ class LayoutSpec(val items: MutableList<FieldCfg>) {
     fun enabledIn(row: Int): List<FieldCfg> =
         items.filter { it.enabled && it.row == row }.sortedBy { it.order }
 
-    /** 每个字段都启用时，这一行是否还有内容（用于预览提示） */
-    fun hasAny(row: Int): Boolean = items.any { it.row == row }
-
     fun cfgOf(f: Field): FieldCfg? = items.firstOrNull { it.field == f }
 
     fun save(prefs: Prefs) {
