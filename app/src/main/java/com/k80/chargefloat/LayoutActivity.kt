@@ -86,6 +86,8 @@ class LayoutActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<MaterialButton>(R.id.btnReset).setOnClickListener {
             spec = LayoutSpec.default()
+            prefs.uniformSize = Prefs.DEFAULT_UNIFORM_SIZE
+            prefs.rowScale = Prefs.DEFAULT_ROW_SCALE
             commit()
             bindFontControls()
             rebuildList()

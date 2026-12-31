@@ -49,12 +49,12 @@ class Prefs(context: Context) {
 
     /** 副行字号相对主字号的百分比 20..100 */
     var rowScale: Int
-        get() = sp.getInt("row_scale", 32).coerceIn(20, 100)
+        get() = sp.getInt("row_scale", DEFAULT_ROW_SCALE).coerceIn(20, 100)
         set(value) = sp.edit().putInt("row_scale", value.coerceIn(20, 100)).apply()
 
     /** 所有行统一用主字号 */
     var uniformSize: Boolean
-        get() = sp.getBoolean("uniform_size", false)
+        get() = sp.getBoolean("uniform_size", DEFAULT_UNIFORM_SIZE)
         set(value) = sp.edit().putBoolean("uniform_size", value).apply()
 
     /** 旧版布局：0=单行 1=两行 2=详细（仅用于迁移） */
@@ -169,4 +169,11 @@ class Prefs(context: Context) {
     var logEnabled: Boolean
         get() = sp.getBoolean("log_enabled", false)
         set(value) = sp.edit().putBoolean("log_enabled", value).apply()
+
+    companion object {
+        /** 默认副行字号比例（%），与「恢复默认排版」共用同一份取值 */
+        const val DEFAULT_ROW_SCALE = 87
+        /** 默认所有行统一字号 */
+        const val DEFAULT_UNIFORM_SIZE = true
+    }
 }
