@@ -119,18 +119,25 @@ class LayoutSpec(val items: MutableList<FieldCfg>) {
 
         private const val SECONDARY = 0xCCFFFFFF.toInt()
 
+        /** 温度项默认强调色（色板里的黄色） */
+        private val TEMP_COLOR = 0xFFFFD60A.toInt()
+
+        /**
+         * 默认排版：功率（跟随状态色）+ 温度（黄色）在第 1 行，
+         * 平均功率 + 本次时长在第 2 行；其余字段默认关闭，保留各自的行位以便随时打开。
+         */
         fun default(): LayoutSpec = LayoutSpec(
             mutableListOf(
                 FieldCfg(Field.POWER, 0, 0, AUTO, true),
-                FieldCfg(Field.VOLTAGE, 1, 0, SECONDARY, true),
-                FieldCfg(Field.CURRENT, 1, 1, SECONDARY, true),
-                FieldCfg(Field.PERCENT, 1, 2, SECONDARY, true),
-                FieldCfg(Field.TEMP, 1, 3, SECONDARY, true),
-                FieldCfg(Field.AVG, 2, 0, SECONDARY, false),
-                FieldCfg(Field.PEAK, 2, 1, SECONDARY, false),
-                FieldCfg(Field.WH, 2, 2, SECONDARY, false),
-                FieldCfg(Field.DURATION, 2, 3, SECONDARY, false),
-                FieldCfg(Field.STATUS, 2, 4, SECONDARY, false)
+                FieldCfg(Field.TEMP, 0, 1, TEMP_COLOR, true),
+                FieldCfg(Field.AVG, 1, 0, SECONDARY, true),
+                FieldCfg(Field.DURATION, 1, 1, SECONDARY, true),
+                FieldCfg(Field.VOLTAGE, 1, 2, SECONDARY, false),
+                FieldCfg(Field.CURRENT, 1, 3, SECONDARY, false),
+                FieldCfg(Field.PERCENT, 1, 4, SECONDARY, false),
+                FieldCfg(Field.PEAK, 2, 0, SECONDARY, false),
+                FieldCfg(Field.WH, 2, 1, SECONDARY, false),
+                FieldCfg(Field.STATUS, 2, 2, SECONDARY, false)
             )
         )
 
