@@ -91,3 +91,21 @@ jobs:
           files: ChargeFloat-v*.apk
           generate_release_notes: true
           fail_on_unmatched_files: true
+
+      # 推送到 main 且当前版本号还没发过 Release 时，自动补发一个（APK 可从 Releases 页直接下载，无需登录）
+      - name: Auto publish release
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v${{ steps.ver.outputs.name }}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，跳过"
+          else
+            gh release create "$TAG" "ChargeFloat-$TAG.apk" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "ChargeFloat $TAG" \
+              --generate-notes
+            echo "已创建 Release $TAG"
+          fi
